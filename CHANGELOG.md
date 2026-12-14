@@ -6,6 +6,10 @@ All notable changes to Lectern. Versions follow [Semantic Versioning](https://se
 
 ### Added
 - Presentation mode for slides: View ▸ Start Presentation (⌥⌘P) shows the document one page at a time over a whole display, on black, from the page you're reading. The arrow keys, Space, Page Up and Page Down and presentation remotes move between slides; type a slide number and press Return to go to it; B or W blanks the screen; Escape ends. When it ends, Lectern shows the last slide you presented, and Back returns to where you were reading. With a second display, the slides go there and the Lectern window stays on yours. The first time you open a slide deck, a notice mentions the command.
+- Previewing a citation in a paper shows the cited work instead of the reference list's page: its title, authors, URL, series and year, read from the paper's own reference list. This works whether you hover, Force Click or use the keyboard. Keywords and abstract are listed too, but say "Not in the reference": reference lists don't print them, and Lectern doesn't look papers up online. Go and Open in Split still take you to the entry. Figure, section and other links still preview their page.
+
+### Fixed
+- Copy (⌘C) works while a link preview is open. A preview, including one that opens when the pointer rests on a link, took the keyboard focus, so Copy did nothing even with text selected on the page. Text you select inside a preview is still what gets copied.
 
 ## 1.0.2 (build 3), 2026-11-02
 

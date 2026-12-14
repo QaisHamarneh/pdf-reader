@@ -47,6 +47,9 @@ public final class ReaderPDFView: PDFView {
     public var onHighlightedLinkChange: ((LinkTarget?) -> Void)?
     /// Hover previews (A3). The window sets this from the user's preference.
     public var previewsOnHover = true
+    /// Reads cited works out of the reference list, for previews of
+    /// citation links. Keeps what it learns about this view's document.
+    public let citationReader = CitationReader()
     /// How long the pointer rests on a link before it previews.
     public static var hoverDelay: TimeInterval = 0.5
 
@@ -89,6 +92,14 @@ public final class ReaderPDFView: PDFView {
     /// or applying geometry), so those scrolls don't count as the user's.
     private var isAdjustingGeometry = false
     private var observedClipView: NSClipView?
+    private var observedScrollView: NSScrollView?
+    /// True from the scroll view's live-scroll start to its end: a trackpad
+    /// or Magic Mouse gesture with its momentum, or a scroller drag. Those
+    /// scroll events don't reach the input monitor (responsive scrolling and
+    /// the scroller's tracking loop take them before `sendEvent`), so
+    /// without this a scroll longer than the input window was taken for a
+    /// layout pass and pulled back: scrolling stuck.
+    private var isLiveScrolling = false
     /// When the user last scrolled, clicked, typed or gestured in this view.
     private var lastUserInput: TimeInterval = -.infinity
     private var inputMonitor: Any?
@@ -580,6 +591,7 @@ public final class ReaderPDFView: PDFView {
     /// Watches the clip view: scrolls the user makes end the kept anchor;
     /// content moved by a layout pass is put back.
     private func observeClipView() {
+        observeLiveScrolls()
         guard let clip = scrollView?.contentView, clip !== observedClipView else { return }
         if let observedClipView {
             NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: observedClipView)
@@ -589,6 +601,34 @@ public final class ReaderPDFView: PDFView {
         NotificationCenter.default.addObserver(
             self, selector: #selector(clipBoundsDidChange(_:)), name: NSView.boundsDidChangeNotification, object: clip
         )
+    }
+
+    /// Follows the current scroll view's live scrolls (see `isLiveScrolling`).
+    private func observeLiveScrolls() {
+        guard let scrollView, scrollView !== observedScrollView else { return }
+        let center = NotificationCenter.default
+        if let observedScrollView {
+            center.removeObserver(self, name: NSScrollView.willStartLiveScrollNotification, object: observedScrollView)
+            center.removeObserver(self, name: NSScrollView.didEndLiveScrollNotification, object: observedScrollView)
+        }
+        observedScrollView = scrollView
+        // An end the old scroll view never posted mustn't leave this on.
+        isLiveScrolling = false
+        center.addObserver(self, selector: #selector(liveScrollWillStart(_:)), name: NSScrollView.willStartLiveScrollNotification, object: scrollView)
+        center.addObserver(self, selector: #selector(liveScrollDidEnd(_:)), name: NSScrollView.didEndLiveScrollNotification, object: scrollView)
+    }
+
+    @objc private func liveScrollWillStart(_ notification: Notification) {
+        isLiveScrolling = true
+        noteUserInput()
+    }
+
+    @objc private func liveScrollDidEnd(_ notification: Notification) {
+        isLiveScrolling = false
+        // Moves that trail the end (the last momentum frame, a rubber-band
+        // settling) are still the user's.
+        noteUserInput()
+        if !isAdjustingGeometry, document != nil { keptAnchor = visibleAnchor }
     }
 
     @objc private func clipBoundsDidChange(_ notification: Notification) {
@@ -622,10 +662,10 @@ public final class ReaderPDFView: PDFView {
     /// themselves.
     private static let navigationKeyCodes: Set<UInt16> = [115, 116, 119, 121, 123, 124, 125, 126]
 
-    /// True for a short while after the user acted on this view, so the
-    /// scrolls that follow are taken as theirs.
+    /// True during a live scroll, and for a short while after the user acted
+    /// on this view, so the scrolls that follow are taken as theirs.
     private var isUserScrolling: Bool {
-        ProcessInfo.processInfo.systemUptime - lastUserInput < 0.5
+        isLiveScrolling || ProcessInfo.processInfo.systemUptime - lastUserInput < 0.5
     }
 
     /// Records that the user scrolled, clicked or typed in the view. The event

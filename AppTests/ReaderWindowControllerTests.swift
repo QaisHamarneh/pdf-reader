@@ -447,6 +447,22 @@ private struct Harness {
         #expect(harness.pdfView.isCopyAllowed)
     }
 
+    @Test func copyFromTheWindowCopiesThePageSelection() throws {
+        // A link preview's popover is key while it is open (hover previews too), and its
+        // responder chain reaches the window controller, not the page: Copy must still copy the
+        // page's selection from there. A restricted document, so the copy is observed through
+        // its explanation and the user's pasteboard is left alone.
+        let harness = try Harness(try #require(TestPDF.encrypted(user: nil, owner: "owner", allowsPrinting: true)))
+        defer { harness.close() }
+        #expect(!harness.isEnabled(#selector(ReaderWindowController.copy(_:))))
+        harness.pdfView.selectAll(nil)
+        #expect(harness.isEnabled(#selector(ReaderWindowController.copy(_:))))
+        let changeCount = NSPasteboard.general.changeCount
+        harness.controller.copy(nil)
+        #expect(harness.presenter.explained == [.copy])
+        #expect(NSPasteboard.general.changeCount == changeCount)
+    }
+
     @Test func blockedPrintIsExplainedNotIgnored() throws {
         let harness = try Harness(try #require(TestPDF.encrypted(user: nil, owner: "owner", allowsCopying: true)))
         defer { harness.close() }

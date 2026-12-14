@@ -51,6 +51,32 @@ extension M3Tests {
             #expect(harness.primary.history.backList.map(\.pageIndex) == [0, 4])
         }
 
+        /// A name tree out of order (signed or merged files): the names
+        /// PDFKit's search misses are read from the file, so the links
+        /// aren't blocked as an unsupported GoTo.
+        @Test func namesInAnOutOfOrderTreeStillResolve() throws {
+            let document = try #require(PDFDocument(data: LinkFixture.OutOfOrderNames.make()))
+            let links = try #require(document.page(at: 0)).annotations.filter { $0.type == "Link" }
+            let citation = try #require(links.first { $0.bounds.intersects(LinkFixture.OutOfOrderNames.citation.insetBy(dx: 4, dy: 4)) })
+            let figure = try #require(links.first { $0.bounds.intersects(LinkFixture.OutOfOrderNames.figure.insetBy(dx: 4, dy: 4)) })
+            // The control: PDFKit's own lookup finds neither.
+            #expect((citation.action as? PDFActionGoTo)?.destination.page == nil)
+            #expect(figure.destination?.page == nil)
+            let cited = try #require(ReaderKit.LinkClassifier.target(of: citation))
+            #expect(cited.kind == "destination(3)")
+            #expect(abs((cited.destination?.point.y ?? 0) - 300) < 0.5)
+            #expect(ReaderKit.LinkClassifier.target(of: figure)?.kind == "destination(1)")
+
+            let harness = try M3Harness(LinkFixture.OutOfOrderNames.make())
+            defer { harness.close() }
+            harness.showFirstPage()
+            let link = try #require(harness.pdf.page(at: 0)?.annotations.first { $0.bounds.intersects(LinkFixture.OutOfOrderNames.citation.insetBy(dx: 4, dy: 4)) })
+            harness.click(link)
+            #expect(harness.presenter.explained.isEmpty)
+            #expect(harness.view.visibleAnchor?.pageIndex == 3)
+            #expect(abs((harness.view.visibleAnchor?.pointInPage.y ?? 0) - 300) < 2)
+        }
+
         @Test func fitDestinationsLandOnThePageTop() throws {
             let harness = try M3Harness()
             defer { harness.close() }

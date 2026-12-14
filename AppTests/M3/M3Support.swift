@@ -97,6 +97,43 @@ nonisolated enum LinkFixture {
         return SpikeRawPDF.build(objects: objects, root: 1).data
     }
 
+    /// Five pages whose `/Dests` name tree is out of order, as in a thesis
+    /// whose signing tool put the front matter's leaf before the body's.
+    /// PDFKit descends into the first kid whose `/Limits` span a name and
+    /// never backtracks, so it looks for the body's names in the front
+    /// matter's leaf (`Doc-Start`…`page.i`) and finds none of them.
+    /// Page 1 has a citation `[1]` (a GoTo naming `cite.a`, on page 4 at
+    /// y 300) and a `Figure 1` link (`/Dest (fig.1)`, page 2 at y 500).
+    enum OutOfOrderNames {
+        static let citation = CGRect(x: 72, y: 700, width: 40, height: 22)
+        static let figure = CGRect(x: 72, y: 660, width: 120, height: 22)
+
+        static func make() -> Data {
+            var objects: [Int: String] = [:]
+            objects[1] = "<< /Type /Catalog /Pages 2 0 R /Names << /Dests 30 0 R >> >>"
+            objects[2] = "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R 6 0 R 7 0 R] /Count 5 >>"
+            objects[19] = SpikeRawPDF.helvetica
+            for index in 0..<5 {
+                let annots = index == 0 ? " /Annots [50 0 R 51 0 R]" : ""
+                objects[3 + index] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents \(11 + index) 0 R /Resources << /Font << /F1 19 0 R >> >>\(annots) >>"
+                var ops = ""
+                if index == 0 {
+                    ops += "BT /F1 14 Tf 74 706 Td ([1]) Tj ET\nBT /F1 14 Tf 74 666 Td (Figure 1) Tj ET\n"
+                } else {
+                    for line in 0..<20 { ops += "BT /F1 12 Tf 72 \(700 - line * 30) Td (Page \(index + 1) line \(line)) Tj ET\n" }
+                }
+                objects[11 + index] = SpikeRawPDF.stream(ops)
+            }
+            func rect(_ r: CGRect) -> String { "[\(Int(r.minX)) \(Int(r.minY)) \(Int(r.maxX)) \(Int(r.maxY))]" }
+            objects[50] = "<< /Type /Annot /Subtype /Link /Rect \(rect(citation)) /Border [0 0 0] /A << /S /GoTo /D (cite.a) >> >>"
+            objects[51] = "<< /Type /Annot /Subtype /Link /Rect \(rect(figure)) /Border [0 0 0] /Dest (fig.1) >>"
+            objects[30] = "<< /Kids [31 0 R 32 0 R] >>"
+            objects[31] = "<< /Limits [(Doc-Start) (page.i)] /Names [(Doc-Start) [3 0 R /Fit] (page.i) [3 0 R /Fit]] >>"
+            objects[32] = "<< /Limits [(cite.a) (fig.1)] /Names [(cite.a) [6 0 R /XYZ 72 300 null] (fig.1) [4 0 R /XYZ 0 500 null]] >>"
+            return SpikeRawPDF.build(objects: objects, root: 1).data
+        }
+    }
+
     /// The bundled arXiv paper (CC BY 4.0, see Tests/Corpus/README.md).
     static func arxivPaper() throws -> Data {
         let bundle = Bundle(for: BundleMarker.self)

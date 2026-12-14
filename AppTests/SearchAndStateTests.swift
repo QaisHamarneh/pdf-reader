@@ -430,6 +430,9 @@ private func waitForSearch(_ harness: NavigationHarness) {
         let view = ReaderPDFView(frame: .zero)
         for item in allItems(menu) {
             guard let action = item.action, ReaderWindowController.instancesRespond(to: action) else { continue }
+            // Copy is both on purpose: the page copies when it's in the chain; the controller is
+            // the fallback when a link preview has the focus.
+            if action == #selector(NSText.copy(_:)) { continue }
             #expect(!view.responds(to: action), "\(action)")
         }
     }

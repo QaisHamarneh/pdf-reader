@@ -230,6 +230,27 @@ extension M3Tests {
             #expect(preview.titleLabel.stringValue == "Figure 3 — Page 4")
         }
 
+        /// A citation whose name PDFKit can't find in an out-of-order name
+        /// tree still previews its reference, read from the file.
+        @Test func aCitationNamedInAnOutOfOrderTreePreviews() throws {
+            let harness = try M3Harness(LinkFixture.OutOfOrderNames.make())
+            defer { harness.close() }
+            harness.showFirstPage()
+            harness.view.beginLinkFocus()
+            let citation = LinkFixture.OutOfOrderNames.citation.insetBy(dx: 4, dy: 4)
+            let index = try #require(harness.view.focusableLinks.firstIndex { $0.annotation.bounds.intersects(citation) })
+            harness.view.moveLinkFocus(by: index)
+            harness.view.previewFocusedLink()
+            harness.view.endLinkFocus()
+            let preview = try #require(harness.previews.current)
+            #expect(harness.presenter.explained.isEmpty)
+            #expect(!preview.showsWholePage)
+            let marker = try #require(preview.previewView.targetMarker)
+            #expect(marker.pageIndex == 3)
+            #expect(abs(marker.pointInPage.y - 300) < 1)
+            #expect(preview.titleLabel.stringValue == "[1] — Page 4")
+        }
+
         @Test(arguments: ["Appendix", "Fit width", "Fit rectangle", "No position"])
         func destinationsWithoutAPositionShowTheWholePage(text: String) throws {
             let harness = try M3Harness()

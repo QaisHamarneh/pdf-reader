@@ -42,6 +42,13 @@ struct NavigationHarness {
     /// adjustments.
     func userScroll(by points: CGFloat) {
         pdfView.noteUserInput()
+        moveContent(by: points)
+    }
+
+    /// Moves the content with no input event seen, as a trackpad gesture's
+    /// later events and momentum, or a scroller drag, do: those never reach
+    /// the app's event monitors.
+    func moveContent(by points: CGFloat) {
         let scrollView = pdfView.documentView!.enclosingScrollView!
         let clip = scrollView.contentView
         var origin = clip.bounds.origin
@@ -202,6 +209,38 @@ func expectKeptPlace(_ before: ReadingAnchor, in view: ReaderPDFView, tolerance:
         let shorter = FixturePDF.prose(pages: 4)
         harness.document.reload(with: shorter, pdf: try #require(PDFDocument(data: shorter)))
         #expect(harness.currentPageIndex == 3)
+    }
+
+    @Test func contentMovedWithoutTheUserIsPutBack() throws {
+        // The positive control for the next test: with no input and no live
+        // scroll, a move is taken for a layout pass and undone.
+        let harness = try NavigationHarness(FixturePDF.prose(pages: 20))
+        defer { harness.close() }
+        let place = harness.read(at: 5)
+        harness.pdfView.restore(place)
+        for _ in 0..<10 { harness.moveContent(by: 40) }
+        expectKeptPlace(place, in: harness.pdfView)
+    }
+
+    @Test func aLiveScrollIsNeverPulledBack() throws {
+        // A long trackpad swipe or scroller drag: the scroll view reports a
+        // live scroll, but the input monitor sees nothing after its start.
+        let harness = try NavigationHarness(FixturePDF.prose(pages: 20))
+        defer { harness.close() }
+        let place = harness.read(at: 5)
+        // As if the half second after the gesture's first event had passed.
+        harness.pdfView.restore(place)
+        let scrollView = try #require(harness.pdfView.documentView?.enclosingScrollView)
+        NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: scrollView)
+        for _ in 0..<10 { harness.moveContent(by: 40) }
+        NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: scrollView)
+        let after = try #require(harness.pdfView.visibleAnchor)
+        #expect(!after.isSamePlace(as: place, tolerance: 100), "the scroll was undone: \(after) vs \(place)")
+        // Where the scroll ended is the place kept from now on.
+        let kept = try #require(harness.pdfView.currentAnchor)
+        #expect(kept.isSamePlace(as: after, tolerance: 1))
+        harness.controller.increaseZoom(nil)
+        expectKeptPlace(after, in: harness.pdfView)
     }
 
     @Test func theAnchorIsBelowTheToolbar() throws {

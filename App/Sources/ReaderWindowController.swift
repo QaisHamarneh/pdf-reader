@@ -896,6 +896,17 @@ final class ReaderWindowController: NSWindowController {
         }
     }
 
+    // MARK: Copy
+
+    /// Edit ▸ Copy when the page isn't in the responder chain. A link preview's popover becomes
+    /// key as it opens, hover previews included, and its chain ends here rather than at the
+    /// page. Without this, ⌘C did nothing while a preview was open, even with text selected on
+    /// the page. Text selected inside the preview is copied before this is reached. The page's
+    /// own `copy(_:)` still applies the document's copy restriction.
+    @objc func copy(_ sender: Any?) {
+        pdfView.copy(sender)
+    }
+
     // MARK: Reading commands
 
     @objc func increaseZoom(_ sender: Any?) {
@@ -995,7 +1006,7 @@ final class ReaderWindowController: NSWindowController {
         case #selector(navigateForward(_:)): return pane.canGoForward
         case #selector(showNextResult(_:)), #selector(showPreviousResult(_:)): return (search?.results.isEmpty == false)
         case #selector(focusOtherPane(_:)), #selector(closeFocusedPane(_:)): return isSplit
-        case #selector(highlightSelection(_:)), #selector(underlineSelection(_:)), #selector(strikeThroughSelection(_:)), #selector(commentOnSelection(_:)):
+        case #selector(copy(_:)), #selector(highlightSelection(_:)), #selector(underlineSelection(_:)), #selector(strikeThroughSelection(_:)), #selector(commentOnSelection(_:)):
             return pdfView.currentSelection?.string?.isEmpty == false
         case #selector(deleteAnnotation(_:)):
             // A bare ⌫ must reach text fields: only enabled while the page has focus.

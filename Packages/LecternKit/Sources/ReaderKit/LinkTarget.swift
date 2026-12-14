@@ -10,7 +10,8 @@ import PDFKit
 /// URL (M0b Q2). Nothing here ever casts to `PDFActionRemoteGoTo`.
 public enum LinkTarget {
     /// A place in this document: a `GoTo` action, an explicit or named
-    /// destination (PDFKit resolves named destinations itself).
+    /// destination (PDFKit resolves named destinations; `NamedDestinations`
+    /// finds the ones it misses).
     case destination(PDFDestination)
     /// An `http` or `https` URI: opens in the default browser when clicked.
     case web(URL)
@@ -78,10 +79,21 @@ public enum LinkClassifier {
     /// The target of a link annotation, or nil if `annotation` isn't a link.
     public static func target(of annotation: PDFAnnotation) -> LinkTarget? {
         guard annotation.type == "Link" else { return nil }
-        if let action = annotation.action { return target(of: action) }
-        if let destination = annotation.destination { return target(of: destination) }
-        // A link with neither: never let PDFKit act on it.
-        return .blocked(actionType: "none")
+        let target: LinkTarget
+        if let action = annotation.action {
+            target = self.target(of: action)
+        } else if let destination = annotation.destination {
+            target = self.target(of: destination)
+        } else {
+            // A link with neither: never let PDFKit act on it.
+            return .blocked(actionType: "none")
+        }
+        // A name PDFKit couldn't find in an out-of-order name tree: look
+        // for it in the file (see `NamedDestinations`).
+        if case .blocked("GoTo") = target, let destination = NamedDestinations.destination(of: annotation) {
+            return .destination(destination)
+        }
+        return target
     }
 
     public static func target(of action: PDFAction) -> LinkTarget {
